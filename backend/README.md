@@ -489,6 +489,16 @@ decides whether there is a news claim to classify; it never decides whether the 
   outlined. Phone photos stored sideways with an EXIF rotation tag are analysed upright (OCR and
   the detector read a temporary upright copy; the stored upload is not changed). A Grad-CAM failure keeps the detector's prediction and
   is reported (`gradcam_status` is `unavailable`); a detector failure keeps any OCR text result.
+- **LIME (on request).** `POST /submissions/{id}/lime` explains the detector's answer with LIME,
+  as in `image_module` notebook 04: quickshift superpixels of the 224x224 centre crop,
+  `LIME_NUM_SAMPLES` (default 1000) perturbations, the top `LIME_NUM_FEATURES` (default 5) regions
+  with positive weight, `random_state=0`. Like Grad-CAM it explains the ResNet18 member for the
+  class the ensemble shows: CLIP and DINOv2 take ~2 s per sample on a CPU, which would make 1000
+  samples take about half an hour, while ResNet18 takes about 30 s in total. It never runs during
+  the upload. The result is stored once (`explanations/<id>_lime.png` plus `lime_summary`) and served
+  by `GET /submissions/{id}/lime`; `lime_status` is `completed`, `no_regions`, `available`,
+  `unavailable` (LIME off or not installed) or `not_run` (the detector did not run). The ResNet18
+  member is shared, so Grad-CAM and LIME passes take turns on it (a lock in `ai_detector.py`).
 - **Evaluation.** `evaluate()` does not combine the paths. The verdict and risk come from the text
   classification only. Without a classified claim the verdict is always `Uncertain`. The image
   result and its heatmap are reported beside it: an AI-generated picture does not make a claim

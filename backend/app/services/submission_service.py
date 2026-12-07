@@ -7,7 +7,10 @@ from fastapi import HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.ai.image.explain import explain_image
+from app.ai.image import lime_explain
+from app.ai.image.ai_detector import LABEL_REAL
+from app.ai.image.explain import explain_image, save_region_overlay
+from app.ai.image.lime_explain import LimeUnavailable, explain_with_lime, lime_summary
 from app.ai.pipeline import (
     BRANCH_IMAGE_PAIR,
     evaluate,
@@ -23,6 +26,7 @@ from app.models.image_submission import ImageSubmission
 from app.models.submission import Submission
 from app.models.text_submission import TextSubmission
 from app.models.user import User
+from app.utils.storage import ensure_visible, persist
 
 logger = logging.getLogger(__name__)
 
@@ -182,6 +186,64 @@ def create_image_submission(
             heatmap_file.unlink(missing_ok=True)
         raise
     return get_submission_by_id(db, submission_id=submission.id, user_id=user_id)
+
+
+def create_lime_explanation(db: Session, submission_id: int, user: User) -> Submission:
+    """Explain an image check's authenticity answer with LIME, once; later calls return the stored result.
+
+    Owners and administrators may ask. LIME explains the class the detector showed, so it needs a
+    completed detector run. A result with no supporting region is stored too (summary, no image).
+    """
+    owner_filter = None if user.role == "admin" else user.id
+    submission = get_submission_by_id(db, submission_id=submission_id, user_id=owner_filter)
+    image = submission.image_submission
+    if image is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="LIME explains image checks only.")
+    explanation = submission.explainability
+    if explanation is not None and (explanation.lime_path or explanation.lime_summary):
+        return submission
+    if image.image_score is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The image detector did not analyse this picture, so there is nothing for LIME to explain.",
+        )
+    if settings.LIME_NUM_SAMPLES == 0:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="LIME is turned off on this server.")
+
+    upload_root = Path(settings.UPLOAD_DIR).resolve()
+    source = (upload_root / image.image_path).resolve()
+    if not source.is_relative_to(upload_root) or not ensure_visible(source):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The uploaded image is no longer available.")
+    explained_class = "real" if image.manipulation_prediction == LABEL_REAL else "fake"
+    try:
+        result = explain_with_lime(
+            source, explained_class, num_samples=settings.LIME_NUM_SAMPLES, num_features=settings.LIME_NUM_FEATURES,
+        )
+    except LimeUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    except Exception:
+        logger.exception("LIME failed for submission %s", submission.id)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="LIME could not explain this image.")
+
+    relative = f"explanations/{submission.id}_lime.png" if result["regions"] else None
+    output = upload_root / relative if relative else None
+    try:
+        if output is not None:
+            save_region_overlay(source, result["mask"], output, region=result["analysed_region"])
+        if explanation is None:  # rows saved by very old versions may have none
+            explanation = Explainability(submission_id=submission.id, model_version=lime_explain.METHOD_VERSION)
+            db.add(explanation)
+        explanation.lime_path = relative
+        explanation.lime_summary = lime_summary(result)
+        db.commit()
+    except Exception:
+        db.rollback()
+        if output is not None:
+            output.unlink(missing_ok=True)
+        logger.exception("Could not save the LIME result for submission %s", submission.id)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="LIME could not explain this image.")
+    persist()
+    return get_submission_by_id(db, submission_id=submission.id, user_id=owner_filter)
 
 
 def get_submission_by_id(db: Session, submission_id: int, user_id: Optional[int]) -> Submission:

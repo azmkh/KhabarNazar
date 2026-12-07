@@ -19,6 +19,7 @@ import {
 import { type Palette, radius, space } from '@/constants/theme';
 import { fullDate, languageLabel, percent } from '@/lib/format';
 import { hrefDisputeDetail } from '@/lib/navigation';
+import { LimeCard } from '@/components/LimeCard';
 import { useSubmissions } from '@/lib/SubmissionsContext';
 import type { Submission } from '@/types/submission';
 
@@ -147,6 +148,8 @@ export default function ResultScreen() {
           )}
         </Card>
       ) : null;
+  // LIME: a second explanation of the same answer, made on request.
+  const limeCard = isImage && row.imageAnalysisStatus === 'completed' ? <LimeCard row={row} /> : null;
   // Verdict on the claim (typed text, or text read from the image).
   const verdictCard = showVerdict ? (
       <View style={[styles.hero, { backgroundColor: meta.soft, borderColor: meta.color }]}>
@@ -190,11 +193,13 @@ export default function ResultScreen() {
           {verdictCard}
           {authenticityCard}
           {heatmapCard}
+          {limeCard}
         </>
       ) : (
         <>
           {authenticityCard}
           {heatmapCard}
+          {limeCard}
           {verdictCard}
         </>
       )}

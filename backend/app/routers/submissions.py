@@ -14,6 +14,7 @@ from app.schemas.submission import SubmissionListItem, SubmissionResponse, TextS
 from app.services.submission_service import (
     count_user_submissions,
     create_image_submission,
+    create_lime_explanation,
     create_text_submission,
     get_submission_by_id,
     get_user_submissions,
@@ -176,26 +177,55 @@ def get_submission_image(
     return FileResponse(image_file, media_type=row[0].mime_type or "application/octet-stream")
 
 
+def _explanation_image(db: Session, submission_id: int, current_user: User, column, name: str) -> FileResponse:
+    """Stream a stored explanation image (Grad-CAM heatmap or LIME regions) to its owner or an admin."""
+    row = (
+        db.query(column, Submission.user_id)
+        .join(Submission, Explainability.submission_id == Submission.id)
+        .filter(Submission.id == submission_id)
+        .first()
+    )
+    if row is None or not row[0] or (row[1] != current_user.id and current_user.role != "admin"):
+        raise HTTPException(status_code=404, detail=f"{name} not found.")
+    upload_root = Path(settings.UPLOAD_DIR).resolve()
+    image_file = (upload_root / row[0]).resolve()
+    try:
+        image_file.relative_to(upload_root)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"{name} not found.")
+    if not ensure_visible(image_file):
+        raise HTTPException(status_code=404, detail=f"{name} file is no longer available.")
+    return FileResponse(image_file, media_type="image/png")
+
+
 @router.get("/{submission_id}/heatmap", summary="Read a model heatmap for an owned submission or admin")
 def get_submission_heatmap(
     submission_id: DbId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    row = (
-        db.query(Explainability.heatmap_path, Submission.user_id)
-        .join(Submission, Explainability.submission_id == Submission.id)
-        .filter(Submission.id == submission_id)
-        .first()
-    )
-    if row is None or not row[0] or (row[1] != current_user.id and current_user.role != "admin"):
-        raise HTTPException(status_code=404, detail="Heatmap not found.")
-    upload_root = Path(settings.UPLOAD_DIR).resolve()
-    heatmap_file = (upload_root / row[0]).resolve()
-    try:
-        heatmap_file.relative_to(upload_root)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Heatmap not found.")
-    if not ensure_visible(heatmap_file):
-        raise HTTPException(status_code=404, detail="Heatmap file is no longer available.")
-    return FileResponse(heatmap_file, media_type="image/png")
+    return _explanation_image(db, submission_id, current_user, Explainability.heatmap_path, "Heatmap")
+
+
+@router.post(
+    "/{submission_id}/lime",
+    response_model=SubmissionResponse,
+    summary="Explain an image check with LIME (made once, on request; about half a minute on CPU)",
+)
+def request_lime(
+    submission_id: DbId,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(limit_checks),
+):
+    """Runs LIME on the image detector's answer for this check and stores the result; later calls
+    return the stored result. See app/ai/image/lime_explain.py for what is explained."""
+    return SubmissionResponse.model_validate(create_lime_explanation(db, submission_id, current_user))
+
+
+@router.get("/{submission_id}/lime", summary="Read the LIME regions image for an owned submission or admin")
+def get_submission_lime(
+    submission_id: DbId,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return _explanation_image(db, submission_id, current_user, Explainability.lime_path, "LIME image")

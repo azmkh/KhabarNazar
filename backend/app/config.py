@@ -79,6 +79,12 @@ class Settings(BaseSettings):
     OCR_MIN_LETTERS: int = 10
     OCR_MIN_CONFIDENCE: float = 0.3
 
+    # LIME explanation of the image detector (on request, from the result screen). Notebook 04 uses
+    # 1000 samples and the top 5 regions; each sample is one ResNet18 pass (~30 s per image on CPU).
+    # 0 turns LIME off.
+    LIME_NUM_SAMPLES: int = Field(default=1000, ge=0, le=5000)
+    LIME_NUM_FEATURES: int = Field(default=5, ge=1, le=20)
+
     # Load the text, OCR and image models in a background thread at startup, so the first
     # request does not wait for them.
     PRELOAD_MODELS: bool = True

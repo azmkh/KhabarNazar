@@ -31,3 +31,4 @@ tokenizers>=0.23.3,<1
 sentencepiece>=0.2.2,<1
 regex
 # also run:  pip install urduhack --no-deps   (only its normalization module is used)
+lime==0.2.0.1  # LIME explanations of the image detector (image_module notebook 04); needs scikit-image

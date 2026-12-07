@@ -41,6 +41,11 @@ CLIP_MEAN, CLIP_STD = (0.4815, 0.4578, 0.4082), (0.2686, 0.2613, 0.2758)
 CLIP_HF, DINO_HF = "openai/clip-vit-large-patch14", "facebook/dinov2-large"
 REQUIRED_FILES = ("clip_vitl14_head.joblib", "dinov2_l_head.joblib", "resnet18_robust.pth")
 
+# Grad-CAM attaches hooks to the shared ResNet18 and runs a backward pass, so no other request may
+# use that network at the same time (a concurrent Grad-CAM or LIME pass would trigger the hooks).
+# Every ResNet18 call goes through this lock.
+_RESNET_LOCK = threading.Lock()
+
 
 def model_dir() -> Path:
     return Path(os.environ.get("KHABARNAZAR_IMAGE_MODEL_DIR", str(DEFAULT_MODEL_DIR))).expanduser()
@@ -172,26 +177,38 @@ class AIImageDetector:
             store["acts"] = output
             output.register_hook(lambda grad: store.__setitem__("grads", grad))
 
-        handle = self.resnet.layer4[-1].register_forward_hook(hook)
-        try:
-            x = x.clone().requires_grad_(True)
-            with torch.enable_grad():
-                logits = self.resnet(x)
-                p_real = float(torch.softmax(logits, 1)[0, REAL_INDEX].detach())
-                ensemble_real = (other_members_p_real + p_real) / 3 >= THRESHOLD
-                target = REAL_INDEX if ensemble_real else 1 - REAL_INDEX
-                try:
-                    logits[0, target].backward()
-                    weights = store["grads"].mean(dim=(2, 3), keepdim=True)
-                    cam = torch.relu((weights * store["acts"]).sum(1))[0].detach()
-                    cam = (cam - cam.min()) / (cam.max() - cam.min() + 1e-8)
-                except Exception:
-                    logger.exception("Grad-CAM failed; the ResNet18 prediction is kept without a heatmap")
-                    return p_real, None, "Grad-CAM could not be computed for this image", CLASSES[target]
-        finally:
-            handle.remove()
-            self.resnet.zero_grad(set_to_none=True)
+        with _RESNET_LOCK:
+            handle = self.resnet.layer4[-1].register_forward_hook(hook)
+            try:
+                x = x.clone().requires_grad_(True)
+                with torch.enable_grad():
+                    logits = self.resnet(x)
+                    p_real = float(torch.softmax(logits, 1)[0, REAL_INDEX].detach())
+                    ensemble_real = (other_members_p_real + p_real) / 3 >= THRESHOLD
+                    target = REAL_INDEX if ensemble_real else 1 - REAL_INDEX
+                    try:
+                        logits[0, target].backward()
+                        weights = store["grads"].mean(dim=(2, 3), keepdim=True)
+                        cam = torch.relu((weights * store["acts"]).sum(1))[0].detach()
+                        cam = (cam - cam.min()) / (cam.max() - cam.min() + 1e-8)
+                    except Exception:
+                        logger.exception("Grad-CAM failed; the ResNet18 prediction is kept without a heatmap")
+                        return p_real, None, "Grad-CAM could not be computed for this image", CLASSES[target]
+            finally:
+                handle.remove()
+                self.resnet.zero_grad(set_to_none=True)
         return p_real, cam.numpy(), None, CLASSES[target]
+
+    def resnet_probabilities(self, images):
+        """Class probabilities [P(fake), P(real)] from the ResNet18 member for a batch of 224x224
+        RGB arrays (the centre crop). LIME calls this with its perturbed copies of the crop."""
+        import numpy as np
+        from PIL import Image
+
+        torch = self.torch
+        batch = torch.stack([self.imagenet_tf(Image.fromarray(np.asarray(image, dtype=np.uint8))) for image in images])
+        with _RESNET_LOCK, torch.inference_mode():
+            return torch.softmax(self.resnet(batch), 1).numpy()
 
     @staticmethod
     def _place_in_image(cam, size: tuple[int, int]):

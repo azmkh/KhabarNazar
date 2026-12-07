@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Database | PostgreSQL 17.11 (`khabarnazar`; tests use `khabarnazar_test`) |
-| Migration revision | `e5b1c7a3d920` (latest) |
+| Migration revision | `f3a9c2d7e481` (latest) |
 | Tables | 6 application tables + `alembic_version` |
 | Managed by | SQLAlchemy models in `backend/app/models/`, changed only through Alembic migrations in `backend/alembic/versions/` |
 
@@ -79,6 +79,8 @@ erDiagram
         text explanation_summary
         varchar model_version
         timestamptz created_at
+        varchar lime_path
+        text lime_summary
     }
     disputes {
         integer id PK
@@ -194,6 +196,8 @@ Why the result came out as it did. Exactly one per check.
 | `explanation_summary` | TEXT | yes |  | Plain-language summary shown on the result screen, including what was unavailable and why. |
 | `model_version` | VARCHAR(50) | yes |  | Which analysis produced the result, e.g. `text-tfidf-logreg`, `text-model-unavailable`, `easyocr-ur-en`, `ocr-unavailable`. |
 | `created_at` | TIMESTAMPTZ | no |  | When the row was saved (UTC). |
+| `lime_path` | VARCHAR(512) | yes |  | LIME regions image inside `backend/uploads/` (`explanations/<id>_lime.png`): the superpixels that most supported the image-authenticity answer, from the detector's ResNet18 member. Empty until a user asks for LIME on the result screen, and when LIME found no supporting region. |
+| `lime_summary` | TEXT | yes |  | Plain-language description of the LIME result (regions, samples, fit quality). Empty until LIME has run for this check. |
 
 **Links:** `submission_id` → `submissions.id` (on delete: cascade)
 
@@ -265,6 +269,7 @@ Applied in this order by `alembic upgrade head`:
 | 3 | `c81f2a9b6714` | add extracted text prediction fields to image submissions |
 | 4 | `d2e7b4c19a35` | store timestamps with time zone; make is_news nullable |
 | 5 | `e5b1c7a3d920` | add ocr_status to image_submissions |
+| 6 | `f3a9c2d7e481` | add LIME explanation columns to explainability |
 
 ## Useful commands (from `backend/`)
 

@@ -65,6 +65,58 @@ def save_attribution_heatmap(
     return destination
 
 
+def save_region_overlay(
+    image_path: str | Path,
+    mask,
+    output_path: str | Path,
+    region: tuple[float, float, float, float] | None = None,
+    opacity: float = 0.35,
+) -> Path:
+    """Draw LIME's selected regions on the source image: a green tint with a green outline.
+
+    `mask` is a boolean 2D array over the image as the detector saw it (upright, any scale with
+    the same aspect ratio); it is resized to the source image. `region` is outlined like the
+    Grad-CAM heatmap's, so the analysed centre is marked the same way in both pictures.
+    """
+    try:
+        import cv2
+        import numpy as np
+    except ImportError as exc:
+        raise RuntimeError("OpenCV and NumPy are required to render LIME regions") from exc
+
+    source = read_image(image_path)
+    if source is None:
+        raise ValueError("Source image could not be decoded")
+    selected = np.asarray(mask, dtype=bool)
+    if selected.ndim != 2 or not selected.any():
+        raise ValueError("mask must be a 2D array with at least one selected pixel")
+    height, width = source.shape[:2]
+    selected = cv2.resize(selected.astype(np.uint8), (width, height), interpolation=cv2.INTER_NEAREST).astype(bool)
+
+    green = np.zeros_like(source)
+    green[:] = (60, 200, 60)  # BGR
+    tinted = cv2.addWeighted(source, 1.0 - opacity, green, opacity, 0)
+    overlay = source.copy()
+    overlay[selected] = tinted[selected]
+    thickness = max(2, round(min(width, height) / 200))
+    contours, _ = cv2.findContours(selected.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    # A dark line under a bright one stays visible on light and dark pictures.
+    cv2.drawContours(overlay, contours, -1, (0, 0, 0), thickness + 2)
+    cv2.drawContours(overlay, contours, -1, (60, 230, 60), thickness)
+    if region is not None:
+        left, top, right, bottom = (float(value) for value in region)
+        if not (0.0 <= left < right <= 1.0 and 0.0 <= top < bottom <= 1.0):
+            raise ValueError("region must be (left, top, right, bottom) fractions inside the image")
+        x0, y0 = int(round(left * width)), int(round(top * height))
+        x1, y1 = max(x0 + 1, int(round(right * width))), max(y0 + 1, int(round(bottom * height)))
+        frame = max(2, round(min(width, height) / 150))
+        cv2.rectangle(overlay, (x0, y0), (x1 - 1, y1 - 1), (0, 0, 0), frame + 2)
+        cv2.rectangle(overlay, (x0, y0), (x1 - 1, y1 - 1), (255, 255, 255), frame)
+    destination = Path(output_path)
+    write_image(destination, overlay)
+    return destination
+
+
 def explain_image(
     image_path: str | Path,
     attribution_map=None,

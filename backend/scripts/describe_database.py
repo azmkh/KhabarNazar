@@ -113,6 +113,8 @@ TABLES: dict[str, dict] = {
             "submission_id": "The check this explanation belongs to (one-to-one). Deleted with the check.",
             "highlighted_words": "JSON text: a list of `{word, contribution, direction}` showing which words pushed the text model's score. Empty when no model is trained. These are model attributions, not fact-checks.",
             "heatmap_path": "Grad-CAM heatmap inside `backend/uploads/` (`explanations/<id>_heatmap.png`), from the image detector's ResNet18 member. Empty when the detector or Grad-CAM did not produce one.",
+            "lime_path": "LIME regions image inside `backend/uploads/` (`explanations/<id>_lime.png`): the superpixels that most supported the image-authenticity answer, from the detector's ResNet18 member. Empty until a user asks for LIME on the result screen, and when LIME found no supporting region.",
+            "lime_summary": "Plain-language description of the LIME result (regions, samples, fit quality). Empty until LIME has run for this check.",
             "explanation_summary": "Plain-language summary shown on the result screen, including what was unavailable and why.",
             "model_version": "Which analysis produced the result, e.g. `text-tfidf-logreg`, `text-model-unavailable`, `easyocr-ur-en`, `ocr-unavailable`.",
             "created_at": "When the row was saved (UTC).",

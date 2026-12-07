@@ -1,6 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { getSubmission, listDisputes, listSubmissions, submissionHeatmapUrl, submissionImageUrl, type ApiDispute, type ApiSubmission } from './api';
+import {
+  getSubmission, listDisputes, listSubmissions, requestLime, submissionHeatmapUrl, submissionImageUrl, submissionLimeUrl,
+  type ApiDispute, type ApiSubmission,
+} from './api';
 import { useAuth } from './AuthContext';
 import type { Submission, SubmissionDispute, Verdict } from '@/types/submission';
 
@@ -20,6 +23,8 @@ type SubmissionsContextValue = {
   /** Load the next page of the user's history. */
   loadMore: () => Promise<void>;
   loadSubmissionDetail: (id: string) => Promise<Submission>;
+  /** Ask the server for the LIME explanation of an image check, then keep the updated record. */
+  explainWithLime: (id: string) => Promise<Submission>;
   addServerSubmission: (item: ApiSubmission, imageUri?: string | null) => string;
   updateSubmission: (id: string, patch: Partial<Submission>) => void;
 };
@@ -83,6 +88,10 @@ export function fromApi(item: ApiSubmission, imageUri?: string | null): Submissi
     textClassificationStatus: item.image_submission?.text_classification_status ?? null,
     imageAnalysisStatus: item.image_submission?.image_analysis_status ?? null,
     gradcamStatus: item.gradcam_status ?? null,
+    limeStatus: item.lime_status ?? null,
+    // The version query makes a cached "not found" for this URL (before LIME ran) irrelevant.
+    limePath: item.explainability?.lime_path ? `${submissionLimeUrl(item.id)}?v=${encodeURIComponent(item.explainability.lime_path)}` : null,
+    limeSummary: item.explainability?.lime_summary ?? null,
     aiGeneratedLikelihood: imageScore == null ? null : Math.round(imageScore * 100),
     aiGeneratedLabel: item.image_submission?.manipulation_prediction ?? 'Not evaluated by the image detector.',
   };
@@ -257,9 +266,8 @@ export function SubmissionsProvider({ children }: { children: React.ReactNode })
     [submissions, detailCache],
   );
 
-  const loadSubmissionDetail = useCallback(async (id: string) => {
-    if (!accessToken) throw new Error('Sign in to load this submission.');
-    const detail = await getSubmission(accessToken, id);
+  // Keep a full record from the server (a loaded detail or a LIME result) in place of the old one.
+  const storeDetail = useCallback((id: string, detail: ApiSubmission) => {
     const current = submissionsRef.current.find((item) => item.id === id);
     const mapped = {
       ...fromApi(detail, current?.imageUri),
@@ -274,7 +282,17 @@ export function SubmissionsProvider({ children }: { children: React.ReactNode })
       setDetailCache((cache) => ({ ...cache, [id]: mapped }));
     }
     return mapped;
-  }, [accessToken]);
+  }, []);
+
+  const loadSubmissionDetail = useCallback(async (id: string) => {
+    if (!accessToken) throw new Error('Sign in to load this submission.');
+    return storeDetail(id, await getSubmission(accessToken, id));
+  }, [accessToken, storeDetail]);
+
+  const explainWithLime = useCallback(async (id: string) => {
+    if (!accessToken) throw new Error('Sign in to explain this result.');
+    return storeDetail(id, await requestLime(accessToken, id));
+  }, [accessToken, storeDetail]);
 
   const addServerSubmission = useCallback((item: ApiSubmission, imageUri?: string | null) => {
     const row = fromApi(item, imageUri);
@@ -294,9 +312,9 @@ export function SubmissionsProvider({ children }: { children: React.ReactNode })
 
   const value = useMemo(() => ({
     submissions, total, disputeTotal, hasMore, loading, loadingMore, loadError, getById, refreshSubmissions,
-    loadMore, loadSubmissionDetail, addServerSubmission, updateSubmission,
+    loadMore, loadSubmissionDetail, explainWithLime, addServerSubmission, updateSubmission,
   }), [submissions, total, disputeTotal, hasMore, loading, loadingMore, loadError, getById, refreshSubmissions,
-    loadMore, loadSubmissionDetail, addServerSubmission, updateSubmission]);
+    loadMore, loadSubmissionDetail, explainWithLime, addServerSubmission, updateSubmission]);
 
   return <SubmissionsContext.Provider value={value}>{children}</SubmissionsContext.Provider>;
 }

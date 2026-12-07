@@ -63,13 +63,19 @@ export type ApiSubmission = {
   } | null;
   /** Grad-CAM heatmap for image checks; null for text checks. */
   gradcam_status?: 'completed' | 'unavailable' | 'not_run' | null;
+  /** LIME for image checks, made on request; null for text checks. */
+  lime_status?: LimeStatus | null;
   explainability?: {
     highlighted_words?: string | null;
     heatmap_path?: string | null;
+    lime_path?: string | null;
+    lime_summary?: string | null;
     explanation_summary?: string | null;
     model_version?: string | null;
   } | null;
 };
+
+export type LimeStatus = 'completed' | 'no_regions' | 'available' | 'unavailable' | 'not_run';
 
 export type ApiDispute = {
   id: number;
@@ -239,6 +245,15 @@ export function submissionImageUrl(id: string | number) {
 
 export function submissionHeatmapUrl(id: string | number) {
   return apiUrl(`/submissions/${id}/heatmap`);
+}
+
+export function submissionLimeUrl(id: string | number) {
+  return apiUrl(`/submissions/${id}/lime`);
+}
+
+/** Explain an image check with LIME (about half a minute the first time; stored afterwards). */
+export function requestLime(token: string, id: string | number) {
+  return request<ApiSubmission>(`/submissions/${id}/lime`, { method: 'POST' }, token, ANALYSIS_TIMEOUT_MS);
 }
 
 /** Optional server-side filters for the admin list (all combine with AND). */

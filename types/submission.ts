@@ -60,6 +60,11 @@ export type Submission = {
   imageAnalysisStatus: 'completed' | 'unavailable' | 'skipped' | null;
   /** Grad-CAM heatmap: completed, unavailable (detector ran, no heatmap) or not_run. */
   gradcamStatus: 'completed' | 'unavailable' | 'not_run' | null;
+  /** LIME regions for image checks, made on request: see LimeStatus in lib/api.ts. Null for text. */
+  limeStatus: 'completed' | 'no_regions' | 'available' | 'unavailable' | 'not_run' | null;
+  /** URL of the LIME regions image once it exists. */
+  limePath: string | null;
+  limeSummary: string | null;
   /** Chance the picture is AI-generated (0–100); null when the detector did not run. Not a claim verdict. */
   aiGeneratedLikelihood: Score100 | null;
   aiGeneratedLabel: string;

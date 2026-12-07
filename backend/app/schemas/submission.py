@@ -3,7 +3,9 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from app.ai.image.ai_detector import LABEL_AI_GENERATED, LABEL_REAL
+from app.ai.image.lime_explain import lime_installed
 from app.ai.image.predict import NOT_ANALYZED
+from app.config import settings
 from app.ai.pipeline import BRANCH_AI_OR_REAL, BRANCH_IMAGE_PAIR, SKIPPED_HAS_TEXT
 
 
@@ -86,6 +88,8 @@ class ExplainabilityResponse(BaseModel):
     id: int
     highlighted_words: Optional[str] = None  # JSON string
     heatmap_path: Optional[str] = None
+    lime_path: Optional[str] = None
+    lime_summary: Optional[str] = None
     explanation_summary: Optional[str] = None
     model_version: Optional[str] = None
     created_at: UTCDateTime
@@ -124,6 +128,22 @@ class SubmissionResponse(BaseModel):
         if self.explainability is not None and self.explainability.heatmap_path:
             return "completed"
         return "unavailable" if self.image_submission.image_score is not None else "not_run"
+
+    @computed_field
+    @property
+    def lime_status(self) -> Optional[Literal["completed", "no_regions", "available", "unavailable", "not_run"]]:
+        """LIME for image checks, made on request: completed (regions image stored), no_regions (LIME
+        ran but nothing supported the answer), available (can be requested), unavailable (LIME is
+        off or not installed on this server), not_run (the detector did not run). None for text."""
+        if self.image_submission is None:
+            return None
+        if self.explainability is not None and self.explainability.lime_path:
+            return "completed"
+        if self.explainability is not None and self.explainability.lime_summary:
+            return "no_regions"
+        if self.image_submission.image_score is None:
+            return "not_run"
+        return "available" if settings.LIME_NUM_SAMPLES > 0 and lime_installed() else "unavailable"
 
 
 # ─── Admin views ──────────────────────────────────────────────────────────────
