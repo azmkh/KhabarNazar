@@ -8,19 +8,25 @@
     "scheme": "khabarnazar",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.khabarnazar.app"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#6D28D9"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.khabarnazar.app"
     },
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "KhabarNazar",
+      "shortName": "KhabarNazar",
+      "themeColor": "#6D28D9",
+      "backgroundColor": "#6D28D9"
     },
     "plugins": [
       "expo-router",
