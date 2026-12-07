@@ -10,7 +10,7 @@ says otherwise.
 iPhone (home-screen app) / any browser / Android APK
         │  HTTPS
         ▼
-EAS Hosting: static web build (https://<subdomain>.expo.app)
+EAS Hosting: web build, https://khabarnazar.expo.app (owner azeem177)
         │  API calls, URL baked in at build time (EXPO_PUBLIC_API_URL)
         ▼
 Modal: FastAPI backend + all AI models, CPU only
@@ -49,7 +49,9 @@ The Android APK talks to Modal directly. Native apps are not affected by CORS.
 - **Neon free plan:** 0.5 GB storage per project. Compute pauses after 5 idle minutes and wakes
   on the next query in about a second. The backend's connection pool handles this.
 - **EAS Hosting (Expo free plan):** enough for a demo. The web build is a static site, so the
-  hosting does no backend work.
+  hosting does no backend work. `app.json` uses `"web": {"output": "server"}` only so that EAS
+  Hosting gets a route manifest. With `static` output, reloading a page such as `/result/12`
+  returned the not-found page, because the host could not match `[id]` routes.
 - **Models Volume:** about 4.5 GB of models. Modal Volumes are included in the plan.
 
 ## One-time setup (already done for this deployment)
@@ -115,13 +117,16 @@ Node.js 20+, and accounts on modal.com, neon.com and expo.dev.
 8. **Expo account and web hosting.** The first time only:
    ```powershell
    npx eas-cli@latest login
-   npx eas-cli@latest init
+   ```
+   ```powershell
+   npx eas-cli@latest init --account <your Expo account>
    ```
    Then publish the web build:
    ```powershell
    .\scripts\deploy_web.ps1
    ```
-   On the first deploy EAS asks for a subdomain: choose `khabarnazar` (→ `https://khabarnazar.expo.app`).
+   The project is `@azeem177/KhabarNazar` and the site is `https://khabarnazar.expo.app`. On a new
+   Expo project, the first deploy asks for a subdomain: choose `khabarnazar`.
    If you get a different one, put it in `CORS_ORIGINS` and `CORS_ORIGIN_REGEX` in
    `backend\.env.modal`, update the secret (step 3 with `--force`) and redeploy the backend
    (step 6).
