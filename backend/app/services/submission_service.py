@@ -42,9 +42,9 @@ def create_text_submission(db: Session, user_id: int, input_text: str) -> Submis
     Creates a text submission record, runs the text pipeline and the evaluation
     step, and stores all results to the database.
     """
-    language = detect_language(input_text)
-    text = run_text_pipeline(input_text, language=language)
+    text = run_text_pipeline(input_text)
     ai_result, text_explanation = text["classification"], text["explanation"]
+    language = ai_result.get("detected_language") or detect_language(input_text)
     evaluation = evaluate("text", text)
 
     submission = Submission(

@@ -29,7 +29,7 @@ export default function MyProfileScreen() {
       </Card>
 
       <AppText variant="caption" color="textSubtle" align="center">
-        Name and email are managed by the server and cannot be changed from the app yet.
+        You can change your name and photo under Edit profile. Your email is your sign-in name and cannot be changed.
       </AppText>
     </ScrollView>
   );

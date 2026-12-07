@@ -39,7 +39,11 @@ class FakeXlmr:
                 "status": "completed", "input_truncated": tokens > self.max_len,
                 "input_token_count": tokens, "max_input_tokens": self.max_len}
 
-    def explain(self, text, top_k=8, max_words=8, base_fake_probability=None):
+    def candidate_words(self, text, max_words):
+        words = list(dict.fromkeys(text.split()))
+        return words[:max_words], len(words)
+
+    def explain(self, text, top_k=8, max_words=32, base_fake_probability=None):
         return [{"word": "jhoot", "contribution": 0.6, "direction": "supports_prediction"}] if "jhoot" in text else []
 
 
@@ -126,3 +130,46 @@ def test_no_models_gives_uncertain(monkeypatch, tmp_path):
     monkeypatch.setenv("KHABARNAZAR_TEXT_MODEL_PATH", str(tmp_path / "missing.joblib"))
     result = predict_text(ROMAN)
     assert result["prediction"] == "Uncertain" and result["is_stub"] is True
+
+
+def test_low_confidence_result_is_reported_as_uncertain(models, monkeypatch):
+    from app.ai.pipeline import evaluate, run_text_pipeline
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "UNCERTAIN_BELOW", 0.85)   # the stand-in scores 0.8
+    text = run_text_pipeline(ROMAN)
+    assert text["classification"]["prediction"] == "Fake"     # the model's lean is kept
+    assert "could not decide" in text["classification"]["summary"]
+    result = evaluate("text", text)
+    assert result["final_label"] == "Uncertain" and result["combined_risk_score"] == pytest.approx(0.8)
+
+    monkeypatch.setattr(settings, "UNCERTAIN_BELOW", 0.6)
+    assert evaluate("text", run_text_pipeline(ROMAN))["final_label"] == "Fake"
+
+
+@pytest.mark.parametrize("text", ["सरकार ने नई नीति की घोषणा की", "政府宣布了新政策"])
+def test_unsupported_script_is_not_classified(models, text):
+    _, roman = models
+    result = predict_text(text)
+    assert result["prediction"] == "Uncertain" and result["is_stub"] is True
+    assert "script" in result["summary"] and roman.calls == 0
+
+
+def test_explanation_tests_the_longest_words_when_there_are_many():
+    classifier = object.__new__(xlmr.XlmrClassifier)
+    classifier.script = "roman"
+    text = " ".join(f"w{i}" for i in range(40)) + " zabardast_khabar"
+    words, total = classifier.candidate_words(text, 32)
+    assert total == 41 and len(words) == 32 and "zabardast_khabar" in words
+
+
+def test_language_is_detected_once_per_text_check(models, monkeypatch):
+    from app.ai.pipeline import run_text_pipeline
+    from app.ai.text import explain, predict
+
+    calls = []
+    real = predict.detect_language
+    monkeypatch.setattr(predict, "detect_language", lambda text: calls.append(text) or real(text))
+    monkeypatch.setattr(explain, "detect_language", lambda text: calls.append(text) or real(text))
+    run_text_pipeline(ROMAN)
+    assert len(calls) == 1

@@ -27,6 +27,7 @@ def create_access_token(
     subject: Union[str, Any],
     role: str = "user",
     expires_delta: Optional[timedelta] = None,
+    token_version: int = 0,
 ) -> str:
     """Generates a signed JWT access token with subject and expiration."""
     now = datetime.now(timezone.utc)
@@ -38,6 +39,7 @@ def create_access_token(
     to_encode = {
         "sub": str(subject),
         "role": role,
+        "ver": int(token_version),
         "iat": int(now.timestamp()),
         "exp": int(expire.timestamp()),
     }

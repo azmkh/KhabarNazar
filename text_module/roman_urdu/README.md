@@ -2,7 +2,7 @@
 
 The Roman Urdu part of the **KhabarNazar** text module. It classifies a Roman Urdu news item as **real** or **fake**. The model used by the app is `xlm-roberta-large` fine-tuned on the KhabarNazar Roman Urdu dataset, which we built.
 
-**Final result (test set, 826 articles):** XLM-R large **0.842 macro-F1** (84.3% accuracy); combined with a TF-IDF model **0.846** (84.6%). A character n-gram TF-IDF baseline scores 0.816.
+**Result of the model the app runs (test set, 826 articles):** XLM-R large alone, **0.842 macro-F1** (84.3% accuracy). Combining it with a TF-IDF model scored 0.846 (84.6%) in notebook 05, but the app does **not** run that combination: only the XLM-R large folder is downloaded and used, so 0.842 is the score to quote for the app. A character n-gram TF-IDF baseline scores 0.816.
 
 ## Dataset
 
@@ -72,7 +72,7 @@ Numbers: `outputs/results_table.csv` (Colab), `outputs/results_table_run2.csv` (
 | `02_train_xlmr.ipynb` | First XLM-R base run and TF-IDF baseline (0.833) | Google Colab, T4 |
 | `03_train_xlmr_gpu.ipynb` | Experiment: oversampling + head/tail truncation (no improvement) | RTX A4000 |
 | `04_seeds_muril_ensemble.ipynb` | TF-IDF, XLM-R × 3 seeds, MuRIL × 3 seeds, ensembles, bootstrap test | RTX A4000 |
-| `05_final_model.ipynb` | Final model: XLM-R large + TF-IDF, saved for the app | RTX A4000 |
+| `05_final_model.ipynb` | XLM-R large + TF-IDF combination; the app uses only its XLM-R large model | RTX A4000 |
 
 ## Model used by the app
 

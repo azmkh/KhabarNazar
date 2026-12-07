@@ -26,7 +26,7 @@ from app.ai.image.ocr import has_usable_text, run_ocr
 from app.ai.image.predict import analyze_image
 from app.ai.image.preprocess import upright_image
 from app.ai.text.explain import explain_text
-from app.ai.text.predict import UNAVAILABLE_MODEL_VERSION, predict_text
+from app.ai.text.predict import UNAVAILABLE_MODEL_VERSION, is_uncertain, predict_text
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -90,7 +90,8 @@ def run_image_pipeline(image_path: str) -> dict:
     with upright_image(image_path) as upright_path:
         ocr = run_ocr(upright_path)
         text = None
-        if has_usable_text(ocr, settings.OCR_MIN_LETTERS, settings.OCR_MIN_CONFIDENCE):
+        if has_usable_text(ocr, settings.OCR_MIN_LETTERS, settings.OCR_MIN_CONFIDENCE,
+                           settings.OCR_MIN_CONFIDENCE_URDU):
             # Image pair: the same text pipeline as typed text, on the extracted text of this image.
             try:
                 text = run_text_pipeline(ocr["text"], language=ocr.get("language"))
@@ -112,8 +113,9 @@ def evaluate(branch: str, text: Optional[dict] = None) -> dict:
     classification = (text or {}).get("classification")
     if branch == BRANCH_AI_OR_REAL or not classification or classification.get("is_stub"):
         return {"final_label": "Uncertain", "combined_risk_score": None}
+    # A near coin-flip is reported as Uncertain; the risk score still shows which way it leaned.
     return {
-        "final_label": classification["prediction"],
+        "final_label": "Uncertain" if is_uncertain(classification) else classification["prediction"],
         "combined_risk_score": classification.get("fake_probability"),
     }
 

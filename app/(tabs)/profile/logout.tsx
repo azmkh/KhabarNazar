@@ -19,8 +19,8 @@ export default function LogoutScreen() {
       </View>
       <AppText variant="title" align="center">Sign out?</AppText>
       <AppText variant="body" color="textMuted" align="center" style={styles.body}>
-        Your checks stay saved on the server. You will need to sign in again to see them on this
-        device.
+        Your checks stay saved on the server. This ends your session on every device, so you will
+        need to sign in again to see them.
       </AppText>
       <View style={styles.actions}>
         <Button label="Sign out" variant="danger" loading={busy} onPress={() => { setBusy(true); void signOut(); }} />

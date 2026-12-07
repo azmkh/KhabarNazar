@@ -266,13 +266,23 @@ important data; source files remain untouched. Generated files are written to
 |---|---|---|---|
 | Urdu script, up to 150 words | XLM-R base, trained on Hook and Bait | `text_module/urdu/models/xlmr/` (release `urdu-xlmr-v1`; the older `models/text/xlmr/` only if the release is missing) | 0.974 Hook and Bait test (release `urdu-xlmr-v1`) |
 | Urdu script, longer than 150 words | word + character TF-IDF + Logistic Regression, trained on FIRE 2021 | `text_module/urdu/models/tfidf_long_articles.joblib` (in git) | 0.639 FIRE 2021 test |
-| Roman Urdu | XLM-R large, trained on the KhabarNazar Roman Urdu dataset | `text_module/roman_urdu/models/xlmr/` | see `text_module/roman_urdu/README.md` |
+| Roman Urdu | XLM-R large, trained on the KhabarNazar Roman Urdu dataset | `text_module/roman_urdu/models/xlmr/` | 0.842 KhabarNazar Roman Urdu test (XLM-R large alone; the 0.846 XLM-R + TF-IDF combination is not run by the app) |
 | Mixed script, mostly Urdu letters | the Urdu models above | as above | as above |
 | English, other or unidentified Latin text, mixed script mostly Latin | the Roman Urdu XLM-R (not trained on English) | `text_module/roman_urdu/models/xlmr/` | not measured on English; the result says it is less reliable |
 | No letters at all (only digits or symbols) | none | - | returns `Uncertain` |
+| Mostly another script (Devanagari, Chinese, Cyrillic, ...) | none | - | returns `Uncertain` and says the script is not supported |
 
 Scores are the ones reported by the training notebooks in `text_module/`; this backend has
 not re-run them (the datasets are not in the repository).
+
+Arabic and Persian are written in the same script as Urdu, so they cannot be told apart by their
+letters and go to the Urdu models (results for them mean little). Only text mostly in other
+scripts is refused.
+
+**Uncertain band.** A Real/Fake result whose confidence is below `UNCERTAIN_BELOW` (default 0.6)
+gets the final label `Uncertain`: the model barely leaned either way. The model's own lean is
+still stored (`text_prediction`) and the risk score is still shown, and the summary says which way
+it leaned. Set `UNCERTAIN_BELOW=0.5` to turn this off.
 
 Each checkpoint gets the preprocessing it was trained with:
 - **Urdu XLM-R, release `urdu-xlmr-v1`:** the notebook's `clean_urdu` (punctuation kept), up to
@@ -354,7 +364,9 @@ string in `explainability.highlighted_words`. Each entry has a `word`, a signed
 `contribution`, and a `direction` (`supports_prediction` or
 `opposes_prediction`). For the TF-IDF model these come from its
 weights; for the XLM-R models each word is removed in turn and the change in the
-model's output is measured (up to 40 distinct words). These are feature
+model's output is measured. Up to 32 distinct words (Urdu XLM-R base) or 12 (Roman Urdu XLM-R
+large, ~2.5 s per word on a laptop CPU) are tested in batches, and the 8 strongest are shown; when
+the text has more, its longest words are tested and the summary says so. These are feature
 attributions from the model, not fact-check evidence. The explanation summary states this limitation. With no
 trained model, highlights remain `null` and the API explains why.
 
@@ -364,6 +376,27 @@ attributions on its own. The image submission path saves a heatmap only when an
 image model returns such an array; until then `heatmap_path` stays `null` and
 the explanation identifies the missing visual attribution. A heatmap describes
 model attention and does not establish image authenticity or claim truth.
+
+### Accounts: profile, password and sign-out
+
+| Endpoint | What it does |
+|---|---|
+| `PATCH /users/me` `{"name": ...}` | Changes the display name (2-100 characters). The email is the sign-in name and cannot be changed. |
+| `POST /users/me/password` `{"current_password", "new_password"}` | Checks the current password (wrong ones count like failed sign-ins, then `429`), sets the new one, ends every other session and returns a fresh token for this device. |
+| `POST /auth/logout` | Ends every session of the account (`204`). |
+
+Sessions end through `users.token_version`: each token carries the version it was issued with,
+and sign-out or a password change raises it, so older tokens are refused at once (`401`, "This
+session has ended"). JWTs cannot be revoked one at a time without a denylist, so sign-out ends
+the account's sessions on all devices. Tokens issued before this column existed count as
+version 0 and keep working until the next sign-out.
+
+`POST /auth/register` allows `REGISTER_RATE_LIMIT_PER_HOUR` new accounts per client address per
+hour (default 10, then `429` with `Retry-After`).
+
+Password reset by email is not available: the backend has no email service. The app's "Forgot
+password?" screen says so. An administrator can set a new password with
+`python scripts/reset_password.py user@example.com` (it prompts for the password).
 
 ### Lists, paging and the admin dashboard
 
@@ -558,6 +591,18 @@ is a warning that held-out accuracy should not be treated as general fact-checki
   not independent fact verification.
 - Image ensemble, zero-shot: AI vs Real 94.6%, Tiny-GenImage 91.5%, Misinfo test split 84.0%
   (AUC 0.910). Source: `image_module/outputs/05_comparison.csv`.
+
+**What these numbers do not show.** Each text score was measured on a held-out part of the same
+datasets the model was trained on. On data from elsewhere the scores drop sharply: the Urdu XLM-R
+falls to about chance on Bend the Truth (0.555), and every Roman Urdu model stays near 0.6 on its
+Bend the Truth articles. The models learn the writing style of their datasets more than the truth
+of a claim, so a high confidence on a new kind of text is not evidence that the label is right.
+
+**Not-news text is still classified.** There is no news / not-news filter: no such classifier or
+training data exists in the project. A recipe or a greeting gets a Real/Fake label like a headline
+(the 2026-11-24 test report records a recipe scored Fake at 99.98%). Use case 3-B ("does not appear
+to be news") therefore stays open; the Uncertain band only catches results the model itself was
+unsure of.
 
 ### Tests
 

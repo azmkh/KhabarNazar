@@ -23,7 +23,11 @@ from app.ai.text.predict import (
 )
 
 logger = logging.getLogger(__name__)
-MAX_EXPLANATION_WORDS = 8
+MAX_EXPLANATION_WORDS = 8  # words shown
+# Words tested by occlusion (one model pass each, batched), before the strongest 8 are chosen, so
+# the highlights are not simply the first 8 words of the text. Per model, because one pass of the
+# Roman Urdu XLM-R large takes ~2.5 s on a laptop CPU against ~0.1 s for the Urdu XLM-R base.
+MAX_CANDIDATE_WORDS = {"urdu": 32, "roman": 12}
 
 
 def explain_text(
@@ -34,7 +38,7 @@ def explain_text(
 ) -> dict:
     """Show words that influence the selected model's label, not fact verification."""
     # Explain the same model predict_text() used for this text.
-    detected = detect_language(text)
+    detected = (prediction or {}).get("detected_language") or detect_language(text)
     route = (prediction or {}).get("model_language") or model_language(text, detected)
     # Say which model read the text when it is not plain Urdu or Roman Urdu (English, mixed, unclear).
     note = routing_note(detected, route) if route else ""
@@ -83,10 +87,14 @@ def explain_text(
         highlights = classifier.explain(
             text,
             top_k=min(max(0, top_k), MAX_EXPLANATION_WORDS),
-            max_words=MAX_EXPLANATION_WORDS,
+            max_words=MAX_CANDIDATE_WORDS[script],
             base_fake_probability=prediction.get("fake_probability"),
         )
-        summary = verdict_summary(prediction, words=bool(highlights)) + note + REMINDER
+        summary = verdict_summary(prediction, words=bool(highlights))
+        tested, total = classifier.candidate_words(text, MAX_CANDIDATE_WORDS[script])
+        if highlights and total > len(tested):
+            summary += f" To keep the check fast, the {len(tested)} longest of its {total} different words were tested."
+        summary += note + REMINDER
         return {"highlighted_words": highlights, "summary": summary, "is_stub": False}
     except Exception:
         logger.exception("%s XLM-R explanation failed", script)

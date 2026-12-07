@@ -2,7 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ApiError, getCurrentUser, login, register, setUnauthorizedHandler, type ApiUser } from './api';
+import {
+  ApiError, changePassword as apiChangePassword, getCurrentUser, login, logout, register, setUnauthorizedHandler,
+  updateMe, type ApiUser,
+} from './api';
 import { showAlert } from './alert';
 import { hrefHomeForRole } from './navigation';
 import { API_BASE_URL } from './config';
@@ -22,6 +25,7 @@ type AuthContextValue = {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, displayName?: string) => Promise<void>;
   signOut: () => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   updateProfile: (patch: { displayName?: string; email?: string; avatarUri?: string | null }) => Promise<void>;
 };
 
@@ -145,22 +149,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }) => {
     if (!user || !accessToken) throw new Error('Not signed in.');
     const requestedName = patch.displayName?.trim();
-    if ((patch.email !== undefined && patch.email.trim().toLowerCase() !== user.email) ||
-        (requestedName !== undefined && requestedName !== user.name)) {
-      throw new Error('Name and email changes are not supported by the backend yet. Only the local profile photo can be changed.');
+    if (patch.email !== undefined && patch.email.trim().toLowerCase() !== user.email) {
+      throw new Error('Your email is your sign-in name and cannot be changed.');
+    }
+    let serverUser: ApiUser = user;
+    if (requestedName !== undefined && requestedName !== user.name) {
+      if (requestedName.length < 2) throw new Error('Name must be at least 2 characters.');
+      serverUser = await updateMe(accessToken, requestedName);
     }
     // `avatarUri: null` means "remove the photo", so only keep the old one when the key is absent.
+    // The photo stays on this device only; the server keeps no pictures of users.
     const avatarUri = 'avatarUri' in patch ? patch.avatarUri ?? null : user.avatarUri ?? null;
-    await persist({ accessToken, user: { ...user, avatarUri } });
+    await persist({ accessToken, user: { ...serverUser, avatarUri } });
+  }, [user, accessToken, persist]);
+
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    if (!user || !accessToken) throw new Error('Not signed in.');
+    validatePassword(newPassword);
+    const response = await apiChangePassword(accessToken, currentPassword, newPassword);
+    // The old token was revoked by the change: keep this device signed in with the new one.
+    await persist({ accessToken: response.access_token, user: { ...response.user, avatarUri: user.avatarUri ?? null } });
   }, [user, accessToken, persist]);
 
   const signOut = useCallback(async () => {
+    const token = tokenRef.current;
+    // Forget the token first, so a 401 from the sign-out call (an already ended session) does
+    // not show the "Session expired" alert.
+    tokenRef.current = null;
+    if (token && API_BASE_URL) {
+      // Ends the session on the server too. If the server cannot be reached, the device still
+      // signs out; the token then simply expires on its own.
+      await logout(token).catch(() => undefined);
+    }
     await persist(null);
     router.replace('/login');
   }, [persist]);
 
-  const value = useMemo(() => ({ user, accessToken, ready, signIn, signUp, signOut, updateProfile }),
-    [user, accessToken, ready, signIn, signUp, signOut, updateProfile]);
+  const value = useMemo(() => ({ user, accessToken, ready, signIn, signUp, signOut, changePassword, updateProfile }),
+    [user, accessToken, ready, signIn, signUp, signOut, changePassword, updateProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

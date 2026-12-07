@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { AppText, Avatar, Card, ListRow, Masthead, Tag, useAppTheme } from '@/components/ui';
 import { space } from '@/constants/theme';
 import { useAuth } from '@/lib/AuthContext';
-import { hrefAdminRoot, hrefProfileEdit, hrefProfileLogout, hrefProfileMe } from '@/lib/navigation';
+import { hrefAdminRoot, hrefProfileEdit, hrefProfileLogout, hrefProfileMe, hrefProfilePassword } from '@/lib/navigation';
 
 export default function AccountScreen() {
   const { colors } = useAppTheme();
@@ -29,7 +29,8 @@ export default function AccountScreen() {
       <View style={styles.body}>
         <Section title="Profile">
           <ListRow icon="user" label="My profile" onPress={() => router.push(hrefProfileMe())} />
-          <ListRow icon="camera" label="Change profile photo" onPress={() => router.push(hrefProfileEdit())} />
+          <ListRow icon="pencil" label="Edit profile" description="Name and photo" onPress={() => router.push(hrefProfileEdit())} />
+          <ListRow icon="lock" label="Change password" onPress={() => router.push(hrefProfilePassword())} />
           <ListRow icon="log-out" label="Sign out" tone="danger" divider={false} onPress={() => router.push(hrefProfileLogout())} />
         </Section>
 

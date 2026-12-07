@@ -48,6 +48,7 @@ def create_dispute(db: Session, user: User, dispute_in: DisputeCreate) -> Disput
     )
     db.add(dispute)
     db.commit()
+    db.expire_all()
     return _with_review_details(db.query(Dispute)).filter(Dispute.id == dispute.id).first()
 
 
@@ -103,11 +104,25 @@ def review_dispute(db: Session, dispute_id: int, review: DisputeReview) -> Dispu
     if dispute.status != "pending":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This dispute has already been reviewed.")
 
-    dispute.admin_decision = review.admin_decision
-    dispute.admin_comment = review.admin_comment
-    dispute.override_label = review.override_label
-    dispute.status = "reviewed"
-    dispute.reviewed_at = datetime.now(timezone.utc)
+    # Claim the dispute with a conditional UPDATE, so when two admins review it at the same time
+    # only the first one's decision is applied; the second gets 409 instead of overwriting it.
+    claimed = (
+        db.query(Dispute)
+        .filter(Dispute.id == dispute_id, Dispute.status == "pending")
+        .update(
+            {
+                Dispute.admin_decision: review.admin_decision,
+                Dispute.admin_comment: review.admin_comment,
+                Dispute.override_label: review.override_label,
+                Dispute.status: "reviewed",
+                Dispute.reviewed_at: datetime.now(timezone.utc),
+            },
+            synchronize_session=False,
+        )
+    )
+    if claimed != 1:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This dispute has already been reviewed.")
 
     dispute.submission.admin_comment = review.admin_comment
     if review.admin_decision == "override":
@@ -115,4 +130,5 @@ def review_dispute(db: Session, dispute_id: int, review: DisputeReview) -> Dispu
         dispute.submission.final_label_source = "Admin"
 
     db.commit()
+    db.expire_all()
     return _with_review_details(db.query(Dispute)).filter(Dispute.id == dispute.id).first()

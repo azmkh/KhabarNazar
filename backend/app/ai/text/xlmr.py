@@ -202,15 +202,28 @@ class XlmrClassifier:
             "max_input_tokens": self.max_len,
         }
 
+    def candidate_words(self, text: str, max_words: int) -> tuple[list[str], int]:
+        """The words explain() tests, and how many distinct words the text has.
+
+        When there are more than `max_words`, the longest are tested (content words such as names
+        and claims, rather than short function words), kept in text order.
+        """
+        words = list(dict.fromkeys(match.group(0) for match in _WORD.finditer(self.prepare(text))))
+        if len(words) <= max_words:
+            return words, len(words)
+        longest = set(sorted(words, key=len, reverse=True)[:max_words])
+        return [word for word in words if word in longest][:max_words], len(words)
+
     def explain(
         self,
         text: str,
         top_k: int = 8,
-        max_words: int = 8,
+        max_words: int = 32,
         base_fake_probability: float | None = None,
     ) -> list[dict]:
+        """Occlusion: remove each candidate word in turn and measure the change in the label's score."""
         prepared = self.prepare(text)
-        words = list(dict.fromkeys(match.group(0) for match in _WORD.finditer(prepared)))[:max_words]
+        words, _ = self.candidate_words(text, max_words)
         if not words:
             return []
         p_fake = (
@@ -220,7 +233,7 @@ class XlmrClassifier:
         fake_label = p_fake >= 0.5
         full_label_score = p_fake if fake_label else 1.0 - p_fake
         variants = [re.sub(rf"(?<!\w){re.escape(word)}(?!\w)", " ", prepared) or "." for word in words]
-        probabilities = self.fake_probabilities(variants)
+        probabilities = self.fake_probabilities(variants, batch_size=8)
         totals: dict[str, float] = {}
         for word, without_fake in zip(words, probabilities):
             without_score = without_fake if fake_label else 1.0 - without_fake

@@ -53,6 +53,14 @@ def get_current_user(
     user = get_user_by_id(db, int(subject))
     if user is None:
         raise credentials_exception
+    # Signed out or password changed since this token was issued. Tokens from before token
+    # versions existed carry no "ver" and count as version 0.
+    if payload.get("ver", 0) != (user.token_version or 0):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This session has ended. Please sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     return user
 

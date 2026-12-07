@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     LOGIN_MAX_FAILURES_PER_CLIENT: int = 20
     LOGIN_LOCKOUT_MINUTES: int = 15
 
+    # New accounts one client address may create per hour (0 = no limit), against sign-up spam.
+    REGISTER_RATE_LIMIT_PER_HOUR: int = Field(default=10, ge=0)
+
     # Checks (text/image analysis) one signed-in user may run; 0 disables a limit.
     CHECK_RATE_LIMIT_PER_MINUTE: int = Field(default=10, ge=0)
     CHECK_RATE_LIMIT_PER_HOUR: int = Field(default=100, ge=0)
@@ -78,6 +81,14 @@ class Settings(BaseSettings):
     # goes to the AI-generated vs real branch.
     OCR_MIN_LETTERS: int = 10
     OCR_MIN_CONFIDENCE: float = 0.3
+    # Cutoff for text detected as Urdu script. EasyOCR scores correct Urdu reads far lower than
+    # Latin ones (Nastaliq headlines read ~84% accurately at 0.27-0.28; garbage reads score < 0.1).
+    OCR_MIN_CONFIDENCE_URDU: float = 0.2
+
+    # A text result whose confidence (probability of the chosen label, 0.5-1) is below this gets the
+    # final label "Uncertain" instead of a near coin-flip Real/Fake. The model's own lean is still
+    # stored and shown. 0.5 turns the band off.
+    UNCERTAIN_BELOW: float = Field(default=0.6, ge=0.5, le=1.0)
 
     # LIME explanation of the image detector (on request, from the result screen). Notebook 04 uses
     # 1000 samples and the top 5 regions; each sample is one ResNet18 pass (~30 s per image on CPU).

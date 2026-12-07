@@ -208,6 +208,24 @@ export function getCurrentUser(token: string) {
   return request<ApiUser>('/users/me', {}, token);
 }
 
+export function updateMe(token: string, name: string) {
+  return request<ApiUser>('/users/me', { method: 'PATCH', body: JSON.stringify({ name }) }, token);
+}
+
+/** Sets a new password; the server ends every other session and returns a fresh token for this one. */
+export function changePassword(token: string, currentPassword: string, newPassword: string) {
+  return request<AuthResponse>(
+    '/users/me/password',
+    json({ current_password: currentPassword, new_password: newPassword }),
+    token,
+  );
+}
+
+/** Ends every session of the account on the server (all devices). */
+export function logout(token: string) {
+  return request<void>('/auth/logout', { method: 'POST' }, token, 10_000);
+}
+
 export function submitText(token: string, text: string) {
   return request<ApiSubmission>('/submissions/text', json({ text }), token, ANALYSIS_TIMEOUT_MS);
 }

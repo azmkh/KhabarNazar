@@ -18,6 +18,7 @@ export default function ProfileStackLayout() {
       <Stack.Screen name="index" options={{ headerShown: false, title: 'Account' }} />
       <Stack.Screen name="me" options={{ title: 'My profile' }} />
       <Stack.Screen name="edit" options={{ title: 'Edit profile' }} />
+      <Stack.Screen name="password" options={{ title: 'Change password' }} />
       <Stack.Screen name="logout" options={{ title: 'Sign out', presentation: 'modal' }} />
     </Stack>
   );

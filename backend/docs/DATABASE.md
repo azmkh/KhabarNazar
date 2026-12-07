@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Database | PostgreSQL 17.11 (`khabarnazar`; tests use `khabarnazar_test`) |
-| Migration revision | `f3a9c2d7e481` (latest) |
+| Migration revision | `a7d4e2f9c613` (latest) |
 | Tables | 6 application tables + `alembic_version` |
 | Managed by | SQLAlchemy models in `backend/app/models/`, changed only through Alembic migrations in `backend/alembic/versions/` |
 
@@ -31,6 +31,7 @@ erDiagram
         varchar role
         timestamptz created_at
         timestamptz updated_at
+        integer token_version
     }
     submissions {
         integer id PK
@@ -114,6 +115,7 @@ Registered accounts. One row per person who can sign in.
 | `role` | VARCHAR(20) | no |  | `user` or `admin`. New accounts are always `user`; only `scripts/set_user_role.py` changes it. |
 | `created_at` | TIMESTAMPTZ | no |  | When the account was created (UTC). |
 | `updated_at` | TIMESTAMPTZ | no |  | When the account row last changed (UTC); updated automatically. |
+| `token_version` | INTEGER | no |  | Starts at 0; raised by 1 on sign-out and on a password change. Every access token carries the value it was issued with, and one that no longer matches is refused, so older sessions end at once. |
 
 **Indexes:** `ix_users_email` (email, unique); `ix_users_id` (id)
 
@@ -270,6 +272,7 @@ Applied in this order by `alembic upgrade head`:
 | 4 | `d2e7b4c19a35` | store timestamps with time zone; make is_news nullable |
 | 5 | `e5b1c7a3d920` | add ocr_status to image_submissions |
 | 6 | `f3a9c2d7e481` | add LIME explanation columns to explainability |
+| 7 | `a7d4e2f9c613` | add token_version to users |
 
 ## Useful commands (from `backend/`)
 

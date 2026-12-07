@@ -38,7 +38,11 @@ class FakeClassifier:
             "max_input_tokens": self.max_len,
         }
 
-    def explain(self, text: str, top_k: int = 8, max_words: int = 8, base_fake_probability=None):
+    def candidate_words(self, text, max_words):
+        words = list(dict.fromkeys(text.split()))
+        return words[:max_words], len(words)
+
+    def explain(self, text: str, top_k: int = 8, max_words: int = 32, base_fake_probability=None):
         return [{"word": "khabar", "contribution": 0.2, "direction": "supports_prediction"}]
 
 

@@ -17,6 +17,10 @@ export function hrefProfileEdit(): Href {
   return '/profile/edit' as Href;
 }
 
+export function hrefProfilePassword(): Href {
+  return '/profile/password' as Href;
+}
+
 export function hrefProfileLogout(): Href {
   return '/profile/logout' as Href;
 }

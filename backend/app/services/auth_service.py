@@ -68,3 +68,38 @@ def authenticate_user(db: Session, email: str, password: str) -> Optional[User]:
     if not verify_password(password, user.password_hash):
         return None
     return user
+
+
+def revoke_tokens(db: Session, user: User) -> None:
+    """Invalidate every access token issued to `user` so far (sign-out, password change).
+
+    The increment runs in SQL, so two simultaneous sign-outs both count.
+    """
+    db.query(User).filter(User.id == user.id).update(
+        {User.token_version: User.token_version + 1}, synchronize_session=False
+    )
+    db.commit()
+    db.refresh(user)
+
+
+def update_profile(db: Session, user: User, name: str) -> User:
+    user.name = name
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def change_password(db: Session, user: User, current_password: str, new_password: str) -> bool:
+    """Set a new password after checking the current one; False if the current one is wrong.
+
+    Every existing session of the account ends (token_version is raised in the same commit).
+    """
+    if not verify_password(current_password, user.password_hash):
+        return False
+    db.query(User).filter(User.id == user.id).update(
+        {User.password_hash: get_password_hash(new_password), User.token_version: User.token_version + 1},
+        synchronize_session=False,
+    )
+    db.commit()
+    db.refresh(user)
+    return True

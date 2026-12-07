@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { Avatar, Button, Icon, useAppTheme } from '@/components/ui';
+import { AppText, Avatar, Button, Icon, TextField, useAppTheme } from '@/components/ui';
 import { space } from '@/constants/theme';
 import { useAuth } from '@/lib/AuthContext';
 import { showAlert } from '@/lib/alert';
@@ -14,8 +14,12 @@ export default function EditProfileScreen() {
   const router = useRouter();
 
   const [avatarUri, setAvatarUri] = useState<string | null>(user?.avatarUri ?? null);
+  const [name, setName] = useState(user?.name ?? '');
   const [busy, setBusy] = useState(false);
-  const changed = avatarUri !== (user?.avatarUri ?? null);
+  const trimmedName = name.trim();
+  const nameError = trimmedName.length > 0 && trimmedName.length < 2 ? 'Name must be at least 2 characters.' : null;
+  const changed = avatarUri !== (user?.avatarUri ?? null) || trimmedName !== (user?.name ?? '');
+  const valid = trimmedName.length >= 2 && trimmedName.length <= 100;
 
   async function pickAvatar() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -37,7 +41,7 @@ export default function EditProfileScreen() {
   async function onSave() {
     try {
       setBusy(true);
-      await updateProfile({ avatarUri });
+      await updateProfile({ displayName: trimmedName, avatarUri });
       router.back();
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Could not save.';
@@ -64,7 +68,22 @@ export default function EditProfileScreen() {
         </View>
       </View>
 
-      <Button label="Save" icon="check" onPress={() => void onSave()} loading={busy} disabled={!changed} />
+      <View style={styles.fields}>
+        <TextField
+          label="Name"
+          icon="user"
+          value={name}
+          onChangeText={setName}
+          maxLength={100}
+          autoComplete="name"
+          error={nameError}
+        />
+        <AppText variant="caption" color="textSubtle">
+          Your photo is kept on this device only. Your email ({user?.email}) is your sign-in name and cannot be changed.
+        </AppText>
+      </View>
+
+      <Button label="Save" icon="check" onPress={() => void onSave()} loading={busy} disabled={!changed || !valid} />
     </ScrollView>
   );
 }
@@ -84,4 +103,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarActions: { flexDirection: 'row', gap: space.sm },
+  fields: { gap: space.sm },
 });

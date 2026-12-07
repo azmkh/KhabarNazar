@@ -46,6 +46,7 @@ TABLES: dict[str, dict] = {
             "email": "Login email, stored in lower case. Unique: two accounts can never share one.",
             "password_hash": "bcrypt hash of the password (never the password itself). Never sent to the app.",
             "role": "`user` or `admin`. New accounts are always `user`; only `scripts/set_user_role.py` changes it.",
+            "token_version": "Starts at 0; raised by 1 on sign-out and on a password change. Every access token carries the value it was issued with, and one that no longer matches is refused, so older sessions end at once.",
             "created_at": "When the account was created (UTC).",
             "updated_at": "When the account row last changed (UTC); updated automatically.",
         },
