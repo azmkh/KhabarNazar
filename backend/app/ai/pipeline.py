@@ -20,6 +20,7 @@ a claim false, and a real photo does not make it true.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Optional
 
 from app.ai.image.ocr import has_usable_text, run_ocr
@@ -146,14 +147,23 @@ def model_warmup() -> None:
     from app.ai.text.xlmr import warmup_models
 
     _warmup_state = "loading"
+    started = time.perf_counter()
+
+    def timed(label: str, load) -> None:
+        step = time.perf_counter()
+        load()
+        logger.info("Model warm-up: %s loaded in %.1f s", label, time.perf_counter() - step)
+
     try:
-        warmup_models()
-        load_detector()
+        timed("text models (XLM-R)", warmup_models)
+        timed("image detector", load_detector)
         try:
-            load_ocr_reader()
+            timed("EasyOCR", load_ocr_reader)
         except Exception:
             logger.exception("EasyOCR warm-up failed; OCR will retry on first use")
         _warmup_state = "done"
+        # The cold-start cost on a hosted server (Modal): how long until every model is ready.
+        logger.info("Model warm-up finished in %.1f s", time.perf_counter() - started)
     except Exception:
         _warmup_state = "failed"
         logger.exception("Model warm-up failed; models will load on first use")
