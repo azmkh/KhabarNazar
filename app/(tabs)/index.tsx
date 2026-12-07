@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { SubmissionRow } from '@/components/SubmissionRow';
@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { hrefAdminRoot, hrefDisputeList, hrefProfileMe } from '@/lib/navigation';
 import { useSubmissions } from '@/lib/SubmissionsContext';
 import { showAlert } from '@/lib/alert';
+import { prepareWebImage } from '@/lib/webImage';
 import { useAdminPending } from '@/lib/useAdminPending';
 
 type Mode = 'text' | 'image';
@@ -18,6 +19,7 @@ const MAX_TEXT = 10_000;
 const MIN_TEXT = 3;
 /** The backend rejects uploads over MAX_UPLOAD_SIZE_MB (10 MB). */
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
 
 export default function CheckScreen() {
   const { colors } = useAppTheme();
@@ -38,6 +40,13 @@ export default function CheckScreen() {
   const trimmed = text.trim();
   const canSubmit = mode === 'text' ? trimmed.length >= MIN_TEXT : Boolean(imageAsset);
 
+  // A phone or tablet browser, whose file picker itself offers the camera. Decided after the first
+  // render, so the statically rendered HTML and the page agree when React takes over.
+  const [webTouch, setWebTouch] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined') setWebTouch(navigator.maxTouchPoints > 0);
+  }, []);
+
   async function pickImage(source: 'library' | 'camera') {
     try {
       const perm = source === 'camera'
@@ -53,7 +62,10 @@ export default function CheckScreen() {
       const result = source === 'camera'
         ? await ImagePicker.launchCameraAsync(options)
         : await ImagePicker.launchImageLibraryAsync(options);
-      if (!result.canceled && result.assets[0]) setImageAsset(result.assets[0]);
+      if (!result.canceled && result.assets[0]) {
+        // Web: HEIC or over-10 MB photos become an uploadable JPEG; others are left as they are.
+        setImageAsset(Platform.OS === 'web' ? await prepareWebImage(result.assets[0]) : result.assets[0]);
+      }
     } catch (e) {
       showAlert('Image', e instanceof Error ? e.message : 'Could not open the image picker.');
     }
@@ -198,7 +210,8 @@ export default function CheckScreen() {
                   JPG, PNG or WEBP up to 10 MB.
                 </AppText>
                 <View style={styles.pickRow}>
-                  <Button label="Gallery" icon="image" variant="secondary" size="sm" onPress={() => void pickImage('library')} />
+                  {/* On a phone's browser this one button also offers "Take Photo" (Safari's own menu). */}
+                  <Button label={webTouch ? 'Photo or camera' : 'Gallery'} icon="image" variant="secondary" size="sm" onPress={() => void pickImage('library')} />
                   {Platform.OS !== 'web' ? (
                     <Button label="Camera" icon="camera" variant="secondary" size="sm" onPress={() => void pickImage('camera')} />
                   ) : null}
